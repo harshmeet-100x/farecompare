@@ -6,6 +6,7 @@ endpoint-specific summaries (cities list, healthz)."""
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, Field
@@ -13,10 +14,16 @@ from pydantic import BaseModel, Field
 
 class EstimateRequest(BaseModel):
     """Body for `POST /estimate`. Field aliases let the JS frontend send the
-    natural `{"from": "...", "to": "..."}` shape (Python's `from` is reserved)."""
+    natural `{"from": "...", "to": "..."}` shape (Python's `from` is reserved).
+
+    `when` is optional — when present, peak-hour detection runs against that
+    timestamp instead of "now". Affects only the high-end of the fare range
+    (+10% non-peak vs +40% peak); the point estimate is unchanged because
+    surge isn't modeled in v1."""
 
     origin: str = Field(alias="from", description="Free-form origin address")
     destination: str = Field(alias="to", description="Free-form destination address")
+    when: Optional[datetime] = None
 
     model_config = {"populate_by_name": True}
 

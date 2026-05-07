@@ -200,3 +200,37 @@ def test_reverse_returns_address(client, monkeypatch):
 def test_reverse_rejects_out_of_range(client):
     resp = client.get("/reverse", params={"lat": 200, "lon": 0})
     assert resp.status_code == 400
+
+
+def test_estimate_when_passed_through_to_estimator(client, monkeypatch):
+    """The 'when' field on /estimate must reach estimate_fare() so peak-hour
+    detection runs against the user-chosen time, not the server's clock."""
+    captured = {}
+
+    async def fake(origin, destination, when=None):
+        captured["when"] = when
+        from farecompare.fares.models import FareEstimate, FareEstimateResult
+        from farecompare.routing import Coordinates
+        cheap = FareEstimate(
+            service="lyft", tier="lyft_standard", tier_display_name="Lyft Standard",
+            fare_low=10.0, fare_high=15.0, point_estimate=12.0,
+            confidence="medium", peak_hour_warning=False, rate_card_age_days=0,
+        )
+        return FareEstimateResult(
+            origin_address="A", destination_address="B",
+            origin_coords=Coordinates(lat=37.78, lon=-122.42, display_name="A"),
+            destination_coords=Coordinates(lat=37.79, lon=-122.43, display_name="B"),
+            city_name="X", distance_miles=1.0, duration_minutes=5.0,
+            estimates=[cheap], cheapest=cheap, warnings=[],
+        )
+
+    import farecompare.api.main as api_main
+    monkeypatch.setattr(api_main, "estimate_fare", fake)
+
+    resp = client.post(
+        "/estimate",
+        json={"from": "A", "to": "B", "when": "2026-05-08T18:30:00+00:00"},
+    )
+    assert resp.status_code == 200
+    assert captured["when"] is not None
+    assert captured["when"].hour == 18  # forwarded intact

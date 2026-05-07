@@ -84,7 +84,7 @@ async def log_requests(request: Request, call_next):
 @app.post("/estimate", response_model=FareEstimateResult)
 async def post_estimate(req: EstimateRequest) -> FareEstimateResult:
     try:
-        return await estimate_fare(req.origin, req.destination)
+        return await estimate_fare(req.origin, req.destination, when=req.when)
     except GeocodeError as exc:
         raise HTTPException(status_code=400, detail=f"address could not be resolved: {exc}")
     except FareEstimationError as exc:

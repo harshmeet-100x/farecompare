@@ -801,11 +801,12 @@
     </div>
     <div class="field-when">
       <select id="when">
-        <option>Leaving now</option>
-        <option>In 15 min</option>
-        <option>In 30 min</option>
-        <option>Pick a time…</option>
+        <option value="now">Leaving now</option>
+        <option value="15">In 15 min</option>
+        <option value="30">In 30 min</option>
+        <option value="custom">Pick a time…</option>
       </select>
+      <input type="datetime-local" id="customWhen" style="display:none;border:0;background:transparent;font:inherit;color:var(--ink);outline:none;margin-left:8px;" />
     </div>
     <button class="compare-btn" id="goBtn" disabled>Compare fares <span class="arr">→</span></button>
   </div>
@@ -881,10 +882,10 @@
     </div>
 
     <div class="compare-foot">
-      <div class="updated"><span class="live"></span><span id="updatedLabel">ready</span> · prices from public rate-card scrapes (no live API)</div>
+      <div class="updated"><span class="live"></span><span id="updatedLabel">ready</span> · prices from public rate-card scrapes · booking apps prefill route only (scheduled time isn't supported by their deep links)</div>
       <div class="actions">
-        <button class="book-btn uber" onclick="window.open('https://m.uber.com/','_blank')">Book Uber ↗</button>
-        <button class="book-btn lyft" onclick="window.open('https://lyft.com/ride','_blank')">Book Lyft ↗</button>
+        <button class="book-btn uber" id="bookUberBtn" disabled>Book Uber ↗</button>
+        <button class="book-btn lyft" id="bookLyftBtn" disabled>Book Lyft ↗</button>
       </div>
     </div>
   </div>
@@ -1064,6 +1065,49 @@
     return `$${Math.round(low)}–${Math.round(high)}`;
   }
 
+  // ===== Deep links =====
+  // Both Uber and Lyft accept Universal Links (https://) that route to the
+  // installed app on iOS/Android and fall back to the mobile web flow on
+  // desktop. Neither service supports a *scheduled* pickup time via deep
+  // link as of writing — we prefill route only.
+  // Refs:
+  //   https://developer.uber.com/docs/riders/ride-requests/tutorials/deep-links
+  //   https://developer.lyft.com/docs/deeplinking
+  function uberDeepLink(originAddr, originCoords, destAddr, destCoords) {
+    const p = new URLSearchParams({
+      action: 'setPickup',
+      'pickup[latitude]': originCoords.lat,
+      'pickup[longitude]': originCoords.lon,
+      'pickup[formatted_address]': originAddr,
+      'dropoff[latitude]': destCoords.lat,
+      'dropoff[longitude]': destCoords.lon,
+      'dropoff[formatted_address]': destAddr,
+    });
+    return `https://m.uber.com/ul/?${p.toString()}`;
+  }
+
+  // Map our canonical Lyft tier → Lyft's `id` parameter for the deep link.
+  // Lyft's accepted ids: lyft (Standard), lyft_plus (XL), lyft_premier (Lux),
+  // lyft_lux (Lux Black), lyft_luxsuv (Lux Black XL). Falls back to "lyft".
+  const LYFT_ID_MAP = {
+    lyft_standard: 'lyft',
+    lyft_xl: 'lyft_plus',
+    lyft_lux: 'lyft_premier',
+    lyft_lux_black: 'lyft_lux',
+    lyft_lux_black_xl: 'lyft_luxsuv',
+  };
+  function lyftDeepLink(tier, originCoords, destCoords) {
+    const id = LYFT_ID_MAP[tier] || 'lyft';
+    const p = new URLSearchParams({
+      id,
+      'pickup[latitude]': originCoords.lat,
+      'pickup[longitude]': originCoords.lon,
+      'destination[latitude]': destCoords.lat,
+      'destination[longitude]': destCoords.lon,
+    });
+    return `https://ride.lyft.com/ridetype?${p.toString()}`;
+  }
+
   function tierRow(est, isCheapest) {
     const cls = isCheapest ? 'tier best' : 'tier';
     const note = isCheapest ? '★ Best deal' : tierDescription(est.tier);
@@ -1138,6 +1182,45 @@
     }
 
     document.getElementById('updatedLabel').textContent = `updated just now`;
+
+    // ===== Wire booking buttons with route-prefilled Universal Links =====
+    const originAddr = data.origin_address;
+    const destAddr = data.destination_address;
+    const originCoords = data.origin_coords;
+    const destCoords = data.destination_coords;
+
+    const uberBtn = document.getElementById('bookUberBtn');
+    if (cheapUber) {
+      uberBtn.disabled = false;
+      uberBtn.dataset.href = uberDeepLink(originAddr, originCoords, destAddr, destCoords);
+      uberBtn.title = `Opens the Uber app (or m.uber.com) prefilled with your route. Cheapest tier: ${cheapUber.tier_display_name}.`;
+    } else {
+      uberBtn.disabled = true;
+    }
+
+    const lyftBtn = document.getElementById('bookLyftBtn');
+    if (cheapLyft) {
+      lyftBtn.disabled = false;
+      lyftBtn.dataset.href = lyftDeepLink(cheapLyft.tier, originCoords, destCoords);
+      lyftBtn.title = `Opens the Lyft app (or ride.lyft.com) prefilled with your route. Cheapest tier: ${cheapLyft.tier_display_name}.`;
+    } else {
+      lyftBtn.disabled = true;
+    }
+  }
+
+  // Clicking either booking button navigates to its Universal Link. On a
+  // mobile browser with the Uber/Lyft app installed, the OS intercepts and
+  // opens the app; otherwise the mobile web flow loads.
+  function openBooking(btn) {
+    const href = btn.dataset.href;
+    if (!href) return;
+    // window.location.href on mobile triggers the universal-link handoff to
+    // the installed app. window.open with a target preserves desktop UX.
+    if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) {
+      window.location.href = href;
+    } else {
+      window.open(href, '_blank', 'noopener');
+    }
   }
 
   function showError(message, hint) {
@@ -1147,6 +1230,39 @@
     document.getElementById('errorMessage').textContent = message;
     document.getElementById('errorHint').textContent = hint || '';
   }
+
+  // ===== "When" picker — read the select + custom datetime input =====
+  function getWhenISO() {
+    const sel = document.getElementById('when').value;
+    const now = new Date();
+    if (sel === 'now') return now.toISOString();
+    if (sel === '15') return new Date(now.getTime() + 15 * 60 * 1000).toISOString();
+    if (sel === '30') return new Date(now.getTime() + 30 * 60 * 1000).toISOString();
+    if (sel === 'custom') {
+      const v = document.getElementById('customWhen').value;
+      if (v) return new Date(v).toISOString();
+    }
+    return now.toISOString();
+  }
+
+  document.getElementById('when').addEventListener('change', e => {
+    const isCustom = e.target.value === 'custom';
+    const customInput = document.getElementById('customWhen');
+    customInput.style.display = isCustom ? 'inline-block' : 'none';
+    if (isCustom) {
+      // Default to one hour from now, formatted for datetime-local
+      if (!customInput.value) {
+        const d = new Date(Date.now() + 60 * 60 * 1000);
+        d.setMinutes(d.getMinutes() - d.getTimezoneOffset());
+        customInput.value = d.toISOString().slice(0, 16);
+      }
+      customInput.focus();
+    }
+    if (selection.from && selection.to) loadEstimate();  // re-quote with new time
+  });
+  document.getElementById('customWhen').addEventListener('change', () => {
+    if (selection.from && selection.to) loadEstimate();
+  });
 
   async function loadEstimate() {
     const from = document.getElementById('from').value.trim();
@@ -1162,7 +1278,7 @@
       const res = await fetch(`${API_BASE}/estimate`, {
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({from, to})
+        body: JSON.stringify({from, to, when: getWhenISO()})
       });
       if (!res.ok) {
         const body = await res.json().catch(() => ({detail: ''}));
@@ -1387,6 +1503,10 @@
       if (selection.from && selection.to) loadEstimate();
     });
   });
+
+  // ===== Booking-button click handoff (bound once) =====
+  document.getElementById('bookUberBtn').addEventListener('click', e => openBooking(e.currentTarget));
+  document.getElementById('bookLyftBtn').addEventListener('click', e => openBooking(e.currentTarget));
 
   // ===== Initial map render — neutral US-centric view until user picks =====
   map.setView([39.5, -98.35], 4);  // continental US
