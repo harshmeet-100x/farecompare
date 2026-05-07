@@ -13,7 +13,12 @@ def test_package_imports():
     assert farecompare.__version__ == "0.1.0"
 
 
-def test_paths_resolve_to_repo_root():
+def test_paths_resolve_to_repo_root(monkeypatch):
+    """Test ROOT defaults to the repo, not whatever a previous test set FARECOMPARE_ROOT to."""
+    monkeypatch.delenv("FARECOMPARE_ROOT", raising=False)
+    import importlib
+
+    importlib.reload(paths)
     assert paths.ROOT.is_dir()
     assert paths.ROOT.name == "FareChecker"
     assert paths.DATA_DIR == paths.ROOT / "data"
