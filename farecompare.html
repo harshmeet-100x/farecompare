@@ -516,14 +516,33 @@
     border-color: var(--lyft);
     box-shadow: 0 0 0 4px rgba(234, 11, 140, 0.18);
   }
-  .field .checkmark {
+  .field .clear-btn {
+    background: transparent;
+    border: 0;
     color: var(--good);
+    font: inherit;
     font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
     flex-shrink: 0;
     opacity: 0;
-    transition: opacity .12s ease;
+    pointer-events: none;
+    width: 24px; height: 24px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .12s ease;
   }
-  .field.selected .checkmark { opacity: 1; }
+  .field.selected .clear-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .field .clear-btn::after { content: '✓'; }
+  .field .clear-btn:hover {
+    color: var(--lyft);
+    transform: scale(1.15);
+  }
+  .field .clear-btn:hover::after { content: '✕'; }
 
   .autocomplete {
     position: absolute;
@@ -785,7 +804,7 @@
         <label>Pickup</label>
         <input id="from" type="text" placeholder="Type an address or pin on the map" autocomplete="off" />
       </div>
-      <span class="checkmark" title="Pickup selected">✓</span>
+      <button class="clear-btn" id="fromClearBtn" type="button" title="Clear pickup" aria-label="Clear pickup" tabindex="-1"></button>
       <button class="pin-btn" id="fromPinBtn" type="button" title="Pin pickup on the map" aria-label="Pin pickup on map">📍</button>
       <div class="autocomplete" id="fromAutocomplete"></div>
     </div>
@@ -795,7 +814,7 @@
         <label>Destination</label>
         <input id="to" type="text" placeholder="Type an address or pin on the map" autocomplete="off" />
       </div>
-      <span class="checkmark" title="Destination selected">✓</span>
+      <button class="clear-btn" id="toClearBtn" type="button" title="Clear destination" aria-label="Clear destination" tabindex="-1"></button>
       <button class="pin-btn" id="toPinBtn" type="button" title="Pin destination on the map" aria-label="Pin destination on map">📍</button>
       <div class="autocomplete" id="toAutocomplete"></div>
     </div>
@@ -969,7 +988,7 @@
     zoomControl: false,
     attributionControl: false,
     scrollWheelZoom: false  // less jarring on a comparison page
-  }).setView([37.95, -122.55], 10);
+  }).setView([39.5, -98.35], 4);   // continental US — syncMap zooms in once a selection lands
 
   // Re-enable scroll zoom only when the user clicks into the map
   map.on('click', () => map.scrollWheelZoom.enable());
@@ -993,69 +1012,143 @@
   const API_BASE = (window.location.protocol === 'file:' || window.location.port === '')
     ? 'http://localhost:8000' : '';
 
-  // ===== Map state — mutable so we can re-position when a new route loads =====
-  let start = [38.108, -122.570];   // Novato
-  let end   = [37.7793, -122.4193]; // SF
-  let startMarker = null, endMarker = null, pickupZone = null;
+  // ===== Map state — single source of truth =====
+  // The map renders strictly from `selection`. Every state-changing path
+  // (autocomplete pick, pin click, clear button, typing, etc.) calls
+  // syncMap() which adds/updates/removes markers, the pickup halo, and the
+  // route line to match `selection.from` and `selection.to` exactly.
+  // No replace-everything pattern — markers are reused via setLatLng to
+  // avoid flicker.
+
+  const PIN_ICONS = {
+    from: L.divIcon({
+      className: '',
+      html: `
+        <div style="position:relative;transform:translate(-50%,-100%);">
+          <div style="background:#1f7a3a;color:#fff;font:600 11px 'Inter Tight',sans-serif;padding:5px 11px;border-radius:100px;box-shadow:0 6px 16px rgba(31,122,58,0.35);white-space:nowrap;letter-spacing:0.02em;">Pickup</div>
+          <div style="width:14px;height:14px;background:#fff;border:3px solid #1f7a3a;border-radius:50%;margin:6px auto 0;box-shadow:0 2px 6px rgba(0,0,0,0.18);"></div>
+        </div>`,
+      iconAnchor: [0, 0],
+    }),
+    to: L.divIcon({
+      className: '',
+      html: `
+        <div style="position:relative;transform:translate(-50%,-100%);">
+          <div style="background:#0e0e10;color:#fff;font:600 11px 'Inter Tight',sans-serif;padding:5px 11px;border-radius:100px;box-shadow:0 6px 16px rgba(14,14,16,0.35);white-space:nowrap;letter-spacing:0.02em;">Destination</div>
+          <div style="width:14px;height:14px;background:#fff;border:3px solid #0e0e10;border-radius:50%;margin:6px auto 0;box-shadow:0 2px 6px rgba(0,0,0,0.18);"></div>
+        </div>`,
+      iconAnchor: [0, 0],
+    }),
+  };
+
+  const markers = { from: null, to: null };
+  let pickupZone = null;
   let routeLayer = null, routeShadowLayer = null;
+  let routeFetchToken = 0;   // monotonic id; only the latest fetch's result is drawn
 
-  const startIcon = L.divIcon({
-    className: '',
-    html: `
-      <div style="position:relative;transform:translate(-50%,-100%);">
-        <div style="background:#1f7a3a;color:#fff;font:600 11px 'Inter Tight',sans-serif;padding:5px 11px;border-radius:100px;box-shadow:0 6px 16px rgba(31,122,58,0.35);white-space:nowrap;letter-spacing:0.02em;">Pickup</div>
-        <div style="width:14px;height:14px;background:#fff;border:3px solid #1f7a3a;border-radius:50%;margin:6px auto 0;box-shadow:0 2px 6px rgba(0,0,0,0.18);"></div>
-      </div>`,
-    iconAnchor: [0, 0]
-  });
-  const endIcon = L.divIcon({
-    className: '',
-    html: `
-      <div style="position:relative;transform:translate(-50%,-100%);">
-        <div style="background:#0e0e10;color:#fff;font:600 11px 'Inter Tight',sans-serif;padding:5px 11px;border-radius:100px;box-shadow:0 6px 16px rgba(14,14,16,0.35);white-space:nowrap;letter-spacing:0.02em;">Destination</div>
-        <div style="width:14px;height:14px;background:#fff;border:3px solid #0e0e10;border-radius:50%;margin:6px auto 0;box-shadow:0 2px 6px rgba(0,0,0,0.18);"></div>
-      </div>`,
-    iconAnchor: [0, 0]
-  });
+  function setMarker(field, coords) {
+    const latlng = [coords.lat, coords.lon];
+    if (markers[field]) {
+      markers[field].setLatLng(latlng);
+    } else {
+      markers[field] = L.marker(latlng, { icon: PIN_ICONS[field] }).addTo(map);
+    }
+  }
 
-  function placePins(s, e) {
-    if (startMarker) startMarker.remove();
-    if (endMarker) endMarker.remove();
-    if (pickupZone) pickupZone.remove();
-    pickupZone = L.circle(s, {
-      radius: 1200, color: '#1f7a3a', weight: 1.5,
-      fillColor: '#1f7a3a', fillOpacity: 0.08, dashArray: '4 4'
-    }).addTo(map);
-    startMarker = L.marker(s, {icon: startIcon}).addTo(map);
-    endMarker = L.marker(e, {icon: endIcon}).addTo(map);
+  function removeMarker(field) {
+    if (markers[field]) {
+      markers[field].remove();
+      markers[field] = null;
+    }
+  }
+
+  function setPickupZone(coords) {
+    const latlng = [coords.lat, coords.lon];
+    if (pickupZone) {
+      pickupZone.setLatLng(latlng);
+    } else {
+      pickupZone = L.circle(latlng, {
+        radius: 1200, color: '#1f7a3a', weight: 1.5,
+        fillColor: '#1f7a3a', fillOpacity: 0.08, dashArray: '4 4',
+      }).addTo(map);
+    }
+  }
+
+  function removePickupZone() {
+    if (pickupZone) {
+      pickupZone.remove();
+      pickupZone = null;
+    }
   }
 
   function drawRoute(coords) {
     if (routeShadowLayer) routeShadowLayer.remove();
     if (routeLayer) routeLayer.remove();
     routeShadowLayer = L.polyline(coords, {
-      color: '#0e0e10', weight: 9, opacity: 0.10, lineCap: 'round', lineJoin: 'round'
+      color: '#0e0e10', weight: 9, opacity: 0.10, lineCap: 'round', lineJoin: 'round',
     }).addTo(map);
     routeLayer = L.polyline(coords, {
-      color: '#0e0e10', weight: 4, opacity: 0.92, lineCap: 'round', lineJoin: 'round'
+      color: '#0e0e10', weight: 4, opacity: 0.92, lineCap: 'round', lineJoin: 'round',
     }).addTo(map);
   }
 
-  async function loadRealRoute() {
+  function clearRoute() {
+    if (routeShadowLayer) { routeShadowLayer.remove(); routeShadowLayer = null; }
+    if (routeLayer) { routeLayer.remove(); routeLayer = null; }
+  }
+
+  async function loadRealRoute(s, e, token) {
+    // OSRM uses lon,lat order, not lat,lon — easy to mess up
+    const url = `https://router.project-osrm.org/route/v1/driving/${s.lon},${s.lat};${e.lon},${e.lat}?overview=full&geometries=geojson`;
     try {
-      // OSRM uses lon,lat order (not lat,lon) — easy to mess up
-      const url = `https://router.project-osrm.org/route/v1/driving/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson`;
       const res = await fetch(url);
+      // If a newer selection landed while we were waiting, drop this result.
+      if (token !== routeFetchToken) return;
       if (!res.ok) throw new Error('OSRM not OK');
       const data = await res.json();
       if (!data.routes || !data.routes[0]) throw new Error('no route');
       const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
       drawRoute(coords);
     } catch (err) {
-      console.warn('OSRM unreachable:', err);
-      drawRoute([start, end]);  // straight line is better than nothing
-    } finally {
-      map.fitBounds(L.latLngBounds(start, end).pad(0.25));
+      if (token !== routeFetchToken) return;
+      console.warn('OSRM unreachable, keeping straight-line fallback:', err);
+    }
+  }
+
+  function syncMap({ animate = true } = {}) {
+    const f = selection.from;
+    const t = selection.to;
+
+    // Markers: one per selected field, removed when not selected
+    if (f) setMarker('from', f); else removeMarker('from');
+    if (t) setMarker('to',   t); else removeMarker('to');
+
+    // Pickup-zone halo: present iff "from" is selected
+    if (f) setPickupZone(f); else removePickupZone();
+
+    // Route line: present iff both selected
+    if (f && t) {
+      drawRoute([[f.lat, f.lon], [t.lat, t.lon]]);  // straight-line placeholder
+      const token = ++routeFetchToken;
+      loadRealRoute(f, t, token);
+    } else {
+      clearRoute();
+      // Bump the token so any in-flight fetch's result is dropped.
+      routeFetchToken++;
+    }
+
+    // View: fit bounds when both, fly to the one selected, US-wide if neither
+    const setView = animate ? map.flyTo.bind(map) : map.setView.bind(map);
+    if (f && t) {
+      const b = L.latLngBounds([f.lat, f.lon], [t.lat, t.lon]).pad(0.25);
+      animate ? map.flyToBounds(b, { duration: 0.6 }) : map.fitBounds(b);
+    } else if (f) {
+      setView([f.lat, f.lon], 12);
+    } else if (t) {
+      setView([t.lat, t.lon], 12);
+    } else {
+      // Neither — return to the continental US overview
+      setView([39.5, -98.35], 4);
     }
   }
 
@@ -1293,13 +1386,9 @@
       }
       const data = await res.json();
       renderEstimate(data);
-
-      // Update map: re-position pins, re-fit bounds, re-fetch real route
-      start = [data.origin_coords.lat, data.origin_coords.lon];
-      end = [data.destination_coords.lat, data.destination_coords.lon];
-      placePins(start, end);
-      drawRoute([start, end]);  // straight-line placeholder while OSRM resolves
-      loadRealRoute();
+      // Map is already showing the correct pins + route — selection state
+      // drives the map directly via syncMap, so loadEstimate doesn't need
+      // to touch markers or polylines.
     } catch (err) {
       console.error('estimate failed:', err);
       showError("Can't reach the backend.", 'Start it with `make serve` (port 8000).');
@@ -1319,42 +1408,29 @@
     selection[field] = coords;
     document.getElementById(field === 'from' ? 'fromField' : 'toField').classList.add('selected');
     document.getElementById(field).value = coords.display_name;
+    // Picking a value implicitly exits pin mode for that field — otherwise
+    // the user's next map click would overwrite the just-picked selection.
+    if (pinMode === field) setPinMode(null);
+    // Close any open autocomplete dropdowns
+    document.getElementById(field + 'Autocomplete').classList.remove('open');
     refreshLayout();
   }
 
-  function clearSelected(field) {
+  function clearSelected(field, { keepInputText = false } = {}) {
     selection[field] = null;
-    document.getElementById(field === 'from' ? 'fromField' : 'toField').classList.remove('selected');
+    const fieldEl = document.getElementById(field === 'from' ? 'fromField' : 'toField');
+    fieldEl.classList.remove('selected');
+    if (!keepInputText) document.getElementById(field).value = '';
+    document.getElementById(field + 'Autocomplete').classList.remove('open');
+    if (pinMode === field) setPinMode(null);
     refreshLayout();
   }
 
   function refreshLayout() {
     const ready = selection.from && selection.to;
     document.getElementById('goBtn').disabled = !ready;
-    const section = document.getElementById('resultsSection');
-    section.classList.toggle('unselected', !ready);
-
-    // Update map to reflect whatever the user has so far
-    if (selection.from && selection.to) {
-      start = [selection.from.lat, selection.from.lon];
-      end   = [selection.to.lat, selection.to.lon];
-      placePins(start, end);
-      drawRoute([start, end]);
-      map.fitBounds(L.latLngBounds(start, end).pad(0.25));
-      loadRealRoute();
-    } else if (selection.from) {
-      placePins([selection.from.lat, selection.from.lon], [selection.from.lat, selection.from.lon]);
-      // Hide the destination marker by removing it; placePins always adds both,
-      // so we can just remove endMarker explicitly here.
-      if (endMarker) { endMarker.remove(); endMarker = null; }
-      map.setView([selection.from.lat, selection.from.lon], 12);
-    } else if (selection.to) {
-      if (startMarker) { startMarker.remove(); startMarker = null; }
-      if (pickupZone)  { pickupZone.remove();  pickupZone  = null; }
-      placePins([selection.to.lat, selection.to.lon], [selection.to.lat, selection.to.lon]);
-      if (startMarker) { startMarker.remove(); startMarker = null; }
-      map.setView([selection.to.lat, selection.to.lon], 12);
-    }
+    document.getElementById('resultsSection').classList.toggle('unselected', !ready);
+    syncMap();
   }
 
   // ===== Autocomplete =====
@@ -1402,9 +1478,7 @@
     const input = document.getElementById(field);
     const dropdown = document.getElementById(field + 'Autocomplete');
 
-    const handler = debounce(async () => {
-      // Typing invalidates any previous selection — user must re-select.
-      if (selection[field]) clearSelected(field);
+    const debouncedFetch = debounce(async () => {
       const q = input.value.trim();
       if (q.length < 3) { dropdown.classList.remove('open'); return; }
       dropdown.innerHTML = '<div class="loading">Searching…</div>';
@@ -1413,20 +1487,39 @@
       renderSuggestions(field, items);
     }, 300);
 
-    input.addEventListener('input', handler);
-    input.addEventListener('focus', () => {
-      if (input.value.trim().length >= 3 && !selection[field]) handler();
+    input.addEventListener('input', () => {
+      // Typing invalidates any previous selection IMMEDIATELY (don't wait for
+      // the 300ms debounce — otherwise the green check + Compare button stay
+      // active for a beat after the user starts editing). We keep the input
+      // text so the user's typing isn't wiped.
+      if (selection[field]) clearSelected(field, { keepInputText: true });
+      // Typing also exits pin mode for that field — it's a different intent
+      if (pinMode === field) setPinMode(null);
+      debouncedFetch();
     });
+
+    input.addEventListener('focus', () => {
+      if (input.value.trim().length >= 3 && !selection[field]) debouncedFetch();
+    });
+
     document.addEventListener('click', e => {
       // Close dropdown on outside click
       if (!input.parentElement.contains(e.target)) dropdown.classList.remove('open');
     });
+
     input.addEventListener('keydown', e => {
-      if (e.key === 'Escape') dropdown.classList.remove('open');
+      if (e.key === 'Escape') {
+        dropdown.classList.remove('open');
+        input.blur();
+      }
     });
   }
   wireAutocomplete('from');
   wireAutocomplete('to');
+
+  // Clear buttons — explicit way to drop a selection
+  document.getElementById('fromClearBtn').addEventListener('click', () => clearSelected('from'));
+  document.getElementById('toClearBtn').addEventListener('click', () => clearSelected('to'));
 
   // ===== Pin-on-map mode =====
   function setPinMode(field) {
@@ -1451,7 +1544,9 @@
     setPinMode(pinMode === 'to' ? null : 'to');
   });
 
-  // Map click → reverse-geocode → fill the active field
+  // Map click → reverse-geocode → fill the active field. Tracks the current
+  // pin field so an in-flight reverse can be aborted if the user changes mind.
+  let reverseToken = 0;
   map.on('click', async (ev) => {
     if (!pinMode) {
       // Default behaviour preserved: clicking enables scroll-zoom.
@@ -1460,16 +1555,27 @@
     }
     const { lat, lng } = ev.latlng;
     const field = pinMode;
-    setPinMode(null);  // exit pin mode immediately so the next click pans/zooms
+    setPinMode(null);   // exit pin mode immediately so the next click pans/zooms
+    const token = ++reverseToken;
+
+    // Optimistically place the marker so the user sees feedback while we
+    // wait for the address. We use a placeholder display_name that gets
+    // replaced when reverse returns.
+    setSelected(field, { lat, lon: lng, display_name: 'Resolving address…' });
     document.getElementById(field).value = 'Resolving…';
+
     try {
       const res = await fetch(`${API_BASE}/reverse?lat=${lat}&lon=${lng}`);
+      if (token !== reverseToken) return;  // user already moved on
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const coords = await res.json();
       setSelected(field, coords);
     } catch (e) {
-      document.getElementById(field).value = '';
+      if (token !== reverseToken) return;
       console.warn('reverse-geocode failed:', e);
+      // Drop the optimistic selection so the field doesn't sit in a
+      // selected-but-empty zombie state.
+      clearSelected(field);
     }
   });
 
@@ -1508,8 +1614,11 @@
   document.getElementById('bookUberBtn').addEventListener('click', e => openBooking(e.currentTarget));
   document.getElementById('bookLyftBtn').addEventListener('click', e => openBooking(e.currentTarget));
 
-  // ===== Initial map render — neutral US-centric view until user picks =====
-  map.setView([39.5, -98.35], 4);  // continental US
+  // ===== Initial render — refreshLayout seeds everything =====
+  // Disables Compare button, hides cards, leaves the map at the US-wide
+  // view set above. No animation since syncMap's "neither" branch only
+  // calls flyTo when there's actually somewhere to fly from.
+  refreshLayout();
 
   // ===== Cities modal =====
   let citiesCache = null;
