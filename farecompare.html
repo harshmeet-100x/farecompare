@@ -489,6 +489,143 @@
   }
   .demo-banner b { font-weight: 500; }
 
+  /* ---------- Cities modal ---------- */
+  .modal-backdrop {
+    position: fixed; inset: 0;
+    background: rgba(14, 14, 16, 0.45);
+    backdrop-filter: blur(6px);
+    z-index: 100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: var(--bg-card);
+    border-radius: 18px;
+    max-width: 640px;
+    width: 100%;
+    max-height: 85vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 80px -20px rgba(14, 14, 16, 0.45);
+    animation: modalIn 0.18s ease-out;
+  }
+  @keyframes modalIn {
+    from { transform: translateY(8px); opacity: 0; }
+    to   { transform: translateY(0);   opacity: 1; }
+  }
+  .modal-head {
+    padding: 24px 28px 18px;
+    border-bottom: 1px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 16px;
+  }
+  .modal-head h2 {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 500;
+    font-size: 24px;
+    letter-spacing: -0.02em;
+    margin: 0 0 4px;
+  }
+  .modal-head p {
+    font-size: 13px;
+    color: var(--ink-muted);
+    margin: 0;
+  }
+  .modal-close {
+    background: transparent;
+    border: 1px solid var(--rule);
+    border-radius: 100px;
+    width: 32px; height: 32px;
+    cursor: pointer;
+    color: var(--ink-soft);
+    font: inherit;
+    flex-shrink: 0;
+    transition: all .12s ease;
+  }
+  .modal-close:hover {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+  .modal-body {
+    overflow-y: auto;
+    padding: 22px 28px 28px;
+  }
+  .city-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 8px;
+    margin-bottom: 24px;
+  }
+  .city-pill {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 14px;
+    border: 1px solid var(--rule);
+    border-radius: 10px;
+    font-size: 13px;
+  }
+  .city-pill .name { font-weight: 600; }
+  .city-pill .tiers {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--ink-muted);
+    letter-spacing: 0.04em;
+  }
+  .modal-section-title {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--ink-muted);
+    margin: 4px 0 10px;
+  }
+  .add-city-list {
+    margin: 0; padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .add-city-list li {
+    display: grid;
+    grid-template-columns: 28px 1fr;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .add-city-list .num {
+    font-family: 'Fraunces', Georgia, serif;
+    font-weight: 500;
+    font-size: 18px;
+    color: var(--lyft);
+    line-height: 1;
+    padding-top: 1px;
+  }
+  .add-city-list .step-title {
+    font-weight: 600;
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+  .add-city-list .step-body {
+    font-size: 13px;
+    color: var(--ink-soft);
+    line-height: 1.5;
+  }
+  .add-city-list code {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    background: var(--bg);
+    padding: 2px 6px;
+    border-radius: 4px;
+  }
+
   /* ---------- Responsive (still desktop-first) ---------- */
   @media (max-width: 1100px) {
     .results { grid-template-columns: 1fr; }
@@ -516,8 +653,7 @@
     <span class="dot"></span> FareCompare <small>v0.1 — internal</small>
   </div>
   <nav>
-    <a href="#">How it works</a>
-    <a href="#">Cities</a>
+    <a href="#" id="citiesNavLink">Cities</a>
     <a href="#">For business</a>
   </nav>
   <span class="tag">prototype</span>
@@ -629,6 +765,77 @@
     </div>
   </div>
 </section>
+
+<!-- Cities modal: opened from the topbar nav link -->
+<div class="modal-backdrop" id="citiesModal" role="dialog" aria-modal="true" aria-labelledby="citiesModalTitle">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2 id="citiesModalTitle">Where FareCompare works</h2>
+        <p id="citiesSubtitle">Loading coverage from the backend…</p>
+      </div>
+      <button class="modal-close" id="citiesModalClose" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <div class="modal-section-title">Currently covered</div>
+      <div class="city-grid" id="cityGrid">
+        <div style="grid-column:1/-1;color:var(--ink-muted);font-size:13px;">Loading…</div>
+      </div>
+
+      <div class="modal-section-title">Adding more cities</div>
+      <ol class="add-city-list">
+        <li>
+          <div class="num">1</div>
+          <div>
+            <div class="step-title">Re-run the scrapers</div>
+            <div class="step-body">
+              <code>make scrape && make normalize</code> — RideWise's sitemap is the
+              primary source today. When they publish new city pages, the next
+              scrape picks them up automatically.
+            </div>
+          </div>
+        </li>
+        <li>
+          <div class="num">2</div>
+          <div>
+            <div class="step-title">Unblock the Playwright sources</div>
+            <div class="step-body">
+              RideGuru, Uber Newsroom, and Lyft Newsroom are wired but need a
+              working Chromium. They're skipped on Ubuntu 26.04. Running on a
+              supported OS (or wiring system Chrome via <code>executable_path</code>)
+              unlocks hundreds of additional cities — RideGuru alone covers most US metros.
+            </div>
+          </div>
+        </li>
+        <li>
+          <div class="num">3</div>
+          <div>
+            <div class="step-title">Add a new source</div>
+            <div class="step-body">
+              Create a module in <code>src/farecompare/scrapers/</code> that
+              subclasses <code>BaseScraper</code>, implements
+              <code>list_pages()</code> and <code>scrape_page()</code>, and
+              decorates with <code>@register</code>. Multi-source data automatically
+              flows into the median-reconciliation step and bumps confidence from
+              "medium" toward "high".
+            </div>
+          </div>
+        </li>
+        <li>
+          <div class="num">4</div>
+          <div>
+            <div class="step-title">Hand-curate priority cities</div>
+            <div class="step-body">
+              For demos that need a city today, drop a hand-built rate card into
+              <code>data/normalized/rate_cards.json</code>. The fare estimator
+              treats hand-curated and scraped entries identically.
+            </div>
+          </div>
+        </li>
+      </ol>
+    </div>
+  </div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
@@ -882,6 +1089,75 @@
   document.getElementById('goBtn').addEventListener('click', loadEstimate);
   document.getElementById('to').addEventListener('keydown', e => { if (e.key === 'Enter') loadEstimate(); });
   document.getElementById('from').addEventListener('keydown', e => { if (e.key === 'Enter') loadEstimate(); });
+
+  // ===== Cities modal =====
+  let citiesCache = null;
+
+  async function fetchCities() {
+    if (citiesCache) return citiesCache;
+    try {
+      const res = await fetch(`${API_BASE}/cities`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      citiesCache = await res.json();
+      return citiesCache;
+    } catch (err) {
+      console.warn('cities fetch failed:', err);
+      return null;
+    }
+  }
+
+  function renderCities(cities) {
+    const grid = document.getElementById('cityGrid');
+    const subtitle = document.getElementById('citiesSubtitle');
+    const badge = document.getElementById('cityCoverageBadge');
+
+    if (!cities) {
+      grid.innerHTML = `<div style="grid-column:1/-1;color:var(--ink-muted);font-size:13px;">
+        Couldn't reach the backend. Start it with <code>make serve</code>.</div>`;
+      subtitle.textContent = "Backend unreachable — start the API on :8000.";
+      return;
+    }
+
+    subtitle.textContent = `${cities.length} US cities · live from /cities`;
+    if (badge) badge.textContent = `${cities.length} US cities`;
+
+    grid.innerHTML = cities.map(c => `
+      <div class="city-pill">
+        <span class="name">${c.city_name}${c.state ? `, <span style="font-weight:400;color:var(--ink-muted)">${c.state}</span>` : ''}</span>
+        <span class="tiers">${c.tier_count} tiers</span>
+      </div>`).join('');
+  }
+
+  function openCitiesModal() {
+    document.getElementById('citiesModal').classList.add('open');
+    document.body.style.overflow = 'hidden';
+    fetchCities().then(renderCities);
+  }
+
+  function closeCitiesModal() {
+    document.getElementById('citiesModal').classList.remove('open');
+    document.body.style.overflow = '';
+  }
+
+  document.getElementById('citiesNavLink').addEventListener('click', e => {
+    e.preventDefault();
+    openCitiesModal();
+  });
+  document.getElementById('citiesModalClose').addEventListener('click', closeCitiesModal);
+  document.getElementById('citiesModal').addEventListener('click', e => {
+    if (e.target.id === 'citiesModal') closeCitiesModal();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') closeCitiesModal();
+  });
+
+  // Update the coverage badge in the demo banner with the live count
+  fetchCities().then(cities => {
+    if (cities) {
+      const badge = document.getElementById('cityCoverageBadge');
+      if (badge) badge.textContent = `${cities.length} US cities`;
+    }
+  });
 </script>
 </body>
 </html>
