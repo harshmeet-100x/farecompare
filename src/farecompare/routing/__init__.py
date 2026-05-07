@@ -10,11 +10,13 @@ from farecompare.routing.models import (
     RouteResult,
     RoutingError,
 )
-from farecompare.routing.nominatim import geocode
+from farecompare.routing.nominatim import geocode, reverse, search
 from farecompare.routing.osrm import route
 
 __all__ = [
     "geocode",
+    "search",
+    "reverse",
     "route",
     "Coordinates",
     "RouteResult",

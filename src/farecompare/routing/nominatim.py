@@ -104,3 +104,88 @@ async def geocode(address: str) -> Coordinates:
     )
     await cache.set(key, coords.model_dump())
     return coords
+
+
+@retry(
+    retry=retry_if_exception_type((httpx.NetworkError, httpx.TimeoutException, _ServerError)),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=8),
+    reraise=True,
+)
+async def _fetch_nominatim_search(query: str, limit: int) -> list[dict]:
+    headers = {
+        "User-Agent": _USER_AGENT,
+        "From": _FROM_HEADER,
+        "Accept": "application/json",
+    }
+    params = {
+        "q": query,
+        "format": "json",
+        "limit": limit,
+        "addressdetails": 1,
+        "countrycodes": "us",  # PoC scope is US-only
+    }
+    await _throttle()
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(_NOMINATIM_URL, params=params, headers=headers)
+    if resp.status_code >= 500:
+        raise _ServerError(f"Nominatim returned {resp.status_code}")
+    if resp.status_code >= 400:
+        return []
+    return resp.json()
+
+
+async def search(query: str, limit: int = 5) -> list[Coordinates]:
+    """Autocomplete-friendly search: return up to `limit` US-only results.
+
+    Uncached on purpose — autocomplete queries are partial strings that mostly
+    don't repeat, and caching them would balloon the geocode cache file."""
+    if not query or len(query.strip()) < 3:
+        return []
+    raw = await _fetch_nominatim_search(query.strip(), limit)
+    out: list[Coordinates] = []
+    for r in raw:
+        try:
+            out.append(
+                Coordinates(
+                    lat=float(r["lat"]),
+                    lon=float(r["lon"]),
+                    display_name=r.get("display_name", query),
+                )
+            )
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+@retry(
+    retry=retry_if_exception_type((httpx.NetworkError, httpx.TimeoutException, _ServerError)),
+    stop=stop_after_attempt(3),
+    wait=wait_exponential(multiplier=1, min=1, max=8),
+    reraise=True,
+)
+async def reverse(lat: float, lon: float) -> Coordinates:
+    """Coords → address. Used when the user pins a location on the map."""
+    headers = {
+        "User-Agent": _USER_AGENT,
+        "From": _FROM_HEADER,
+        "Accept": "application/json",
+    }
+    params = {"lat": lat, "lon": lon, "format": "json", "zoom": 18, "addressdetails": 1}
+    await _throttle()
+    async with httpx.AsyncClient(timeout=15.0) as client:
+        resp = await client.get(
+            "https://nominatim.openstreetmap.org/reverse", params=params, headers=headers
+        )
+    if resp.status_code >= 500:
+        raise _ServerError(f"Nominatim returned {resp.status_code}")
+    if resp.status_code >= 400:
+        raise GeocodeError(f"Nominatim {resp.status_code} on reverse for ({lat}, {lon})")
+    data = resp.json()
+    if "lat" not in data:
+        raise GeocodeError(f"no reverse-geocode result for ({lat}, {lon})")
+    return Coordinates(
+        lat=float(data["lat"]),
+        lon=float(data["lon"]),
+        display_name=data.get("display_name", f"{lat:.4f}, {lon:.4f}"),
+    )

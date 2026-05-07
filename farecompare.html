@@ -489,12 +489,128 @@
   }
   .demo-banner b { font-weight: 500; }
 
+  /* ---------- Autocomplete dropdown + pin-on-map ---------- */
+  .field { position: relative; }   /* anchor for absolute dropdown */
+
+  .field .pin-btn {
+    background: transparent;
+    border: 1px solid var(--rule);
+    border-radius: 100px;
+    width: 32px; height: 32px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-soft);
+    flex-shrink: 0;
+    transition: all .12s ease;
+  }
+  .field .pin-btn:hover {
+    background: var(--ink);
+    color: var(--bg);
+    border-color: var(--ink);
+  }
+  .field .pin-btn.active {
+    background: var(--lyft);
+    color: #fff;
+    border-color: var(--lyft);
+    box-shadow: 0 0 0 4px rgba(234, 11, 140, 0.18);
+  }
+  .field .checkmark {
+    color: var(--good);
+    font-size: 16px;
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity .12s ease;
+  }
+  .field.selected .checkmark { opacity: 1; }
+
+  .autocomplete {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    right: 0;
+    background: var(--bg-card);
+    border: 1px solid var(--rule);
+    border-radius: 12px;
+    box-shadow: 0 24px 60px -20px rgba(14, 14, 16, 0.25);
+    z-index: 60;
+    max-height: 320px;
+    overflow-y: auto;
+    display: none;
+  }
+  .autocomplete.open { display: block; }
+  .autocomplete .item {
+    padding: 10px 16px;
+    cursor: pointer;
+    font-size: 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+  .autocomplete .item:last-child { border-bottom: 0; }
+  .autocomplete .item:hover,
+  .autocomplete .item.active {
+    background: var(--bg);
+  }
+  .autocomplete .item .primary {
+    font-weight: 500;
+    color: var(--ink);
+  }
+  .autocomplete .item .secondary {
+    font-size: 12px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+  .autocomplete .empty,
+  .autocomplete .loading {
+    padding: 14px 16px;
+    color: var(--ink-muted);
+    font-size: 13px;
+  }
+
+  /* "Click to pin" instruction overlay on the map */
+  .pin-instructions {
+    position: absolute;
+    top: 18px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--lyft);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 100px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    box-shadow: 0 8px 24px -6px rgba(234, 11, 140, 0.5);
+    z-index: 500;
+    display: none;
+  }
+  .pin-instructions.open { display: block; }
+
+  /* Disabled compare button when inputs aren't ready */
+  .compare-btn:disabled {
+    background: var(--ink-muted);
+    cursor: not-allowed;
+    opacity: 0.55;
+    transform: none;
+  }
+  .compare-btn:disabled:hover {
+    background: var(--ink-muted);
+    transform: none;
+  }
+
+  /* Pre-selection: just the map, full width. Winner + comparison cards
+     only appear once the user has chosen both pickup and destination. */
+  .results.unselected { grid-template-columns: 1fr; }
+  .results.unselected .winner-card,
+  .results.unselected .compare-card { display: none; }
+
   /* ---------- Cities modal ---------- */
   .modal-backdrop {
     position: fixed; inset: 0;
     background: rgba(14, 14, 16, 0.45);
     backdrop-filter: blur(6px);
-    z-index: 100;
+    /* Leaflet uses panes up to z-index 700; we have to clear that. */
+    z-index: 9999;
     display: none;
     align-items: center;
     justify-content: center;
@@ -654,7 +770,6 @@
   </div>
   <nav>
     <a href="#" id="citiesNavLink">Cities</a>
-    <a href="#">For business</a>
   </nav>
   <span class="tag">prototype</span>
 </header>
@@ -664,19 +779,25 @@
   <p class="lede">Stop opening Uber and Lyft side by side on your phone. Enter where you're going and we'll show you live fares from both in one place — so you actually know what your trip costs.</p>
 
   <div class="search-card">
-    <div class="field">
+    <div class="field" id="fromField">
       <span class="pin start"></span>
       <div style="flex:1">
         <label>Pickup</label>
-        <input id="from" type="text" value="Novato, CA" />
+        <input id="from" type="text" placeholder="Type an address or pin on the map" autocomplete="off" />
       </div>
+      <span class="checkmark" title="Pickup selected">✓</span>
+      <button class="pin-btn" id="fromPinBtn" type="button" title="Pin pickup on the map" aria-label="Pin pickup on map">📍</button>
+      <div class="autocomplete" id="fromAutocomplete"></div>
     </div>
-    <div class="field">
+    <div class="field" id="toField">
       <span class="pin end"></span>
       <div style="flex:1">
         <label>Destination</label>
-        <input id="to" type="text" value="San Francisco, CA" />
+        <input id="to" type="text" placeholder="Type an address or pin on the map" autocomplete="off" />
       </div>
+      <span class="checkmark" title="Destination selected">✓</span>
+      <button class="pin-btn" id="toPinBtn" type="button" title="Pin destination on the map" aria-label="Pin destination on map">📍</button>
+      <div class="autocomplete" id="toAutocomplete"></div>
     </div>
     <div class="field-when">
       <select id="when">
@@ -686,7 +807,7 @@
         <option>Pick a time…</option>
       </select>
     </div>
-    <button class="compare-btn" id="goBtn">Compare fares <span class="arr">→</span></button>
+    <button class="compare-btn" id="goBtn" disabled>Compare fares <span class="arr">→</span></button>
   </div>
 
   <div class="quickroutes">
@@ -698,17 +819,20 @@
   </div>
 </section>
 
-<section class="results">
-  <!-- Left column: map + winner -->
+<section class="results unselected" id="resultsSection">
+  <!-- Left column: map + winner. Map is always visible (also doubles as
+       the pin-on-map surface). The winner card hides until both inputs
+       are selected. -->
   <div class="left-col">
     <div class="map-card">
       <div id="map"></div>
+      <div class="pin-instructions" id="pinInstructions">📍 Click anywhere on the map to set <span id="pinTargetLabel">pickup</span></div>
       <div class="map-overlay">
-        <div id="overlayRoute" style="font-weight:600">Novato → San Francisco</div>
+        <div id="overlayRoute" style="font-weight:600">Pick or pin two locations</div>
         <div class="stat-row">
-          <div class="stat"><div class="num" id="overlayMiles">27.3</div><div class="lbl">miles</div></div>
-          <div class="stat"><div class="num" id="overlayMin">43</div><div class="lbl">min drive</div></div>
-          <div class="stat"><div class="num" id="overlayCity">SF</div><div class="lbl">city</div></div>
+          <div class="stat"><div class="num" id="overlayMiles">—</div><div class="lbl">miles</div></div>
+          <div class="stat"><div class="num" id="overlayMin">—</div><div class="lbl">min drive</div></div>
+          <div class="stat"><div class="num" id="overlayCity">—</div><div class="lbl">city</div></div>
         </div>
       </div>
     </div>
@@ -1068,27 +1192,204 @@
     }
   }
 
-  // ===== Initial render =====
-  placePins(start, end);
-  drawRoute([start, end]);
-  map.fitBounds(L.latLngBounds(start, end).pad(0.25));
-  loadRealRoute();
+  // ===== Selection state =====
+  // The user has to pick a result from the autocomplete dropdown OR pin on
+  // the map for each of pickup and destination. Free-form text alone won't
+  // enable the Compare button — that's the contract.
+  const selection = { from: null, to: null };
+  let pinMode = null;   // 'from' | 'to' | null
 
-  // Fire one estimate on page load so the demo isn't empty
-  loadEstimate();
+  function setSelected(field, coords) {
+    selection[field] = coords;
+    document.getElementById(field === 'from' ? 'fromField' : 'toField').classList.add('selected');
+    document.getElementById(field).value = coords.display_name;
+    refreshLayout();
+  }
 
-  // Quick-route chips: swap input text and re-fetch
+  function clearSelected(field) {
+    selection[field] = null;
+    document.getElementById(field === 'from' ? 'fromField' : 'toField').classList.remove('selected');
+    refreshLayout();
+  }
+
+  function refreshLayout() {
+    const ready = selection.from && selection.to;
+    document.getElementById('goBtn').disabled = !ready;
+    const section = document.getElementById('resultsSection');
+    section.classList.toggle('unselected', !ready);
+
+    // Update map to reflect whatever the user has so far
+    if (selection.from && selection.to) {
+      start = [selection.from.lat, selection.from.lon];
+      end   = [selection.to.lat, selection.to.lon];
+      placePins(start, end);
+      drawRoute([start, end]);
+      map.fitBounds(L.latLngBounds(start, end).pad(0.25));
+      loadRealRoute();
+    } else if (selection.from) {
+      placePins([selection.from.lat, selection.from.lon], [selection.from.lat, selection.from.lon]);
+      // Hide the destination marker by removing it; placePins always adds both,
+      // so we can just remove endMarker explicitly here.
+      if (endMarker) { endMarker.remove(); endMarker = null; }
+      map.setView([selection.from.lat, selection.from.lon], 12);
+    } else if (selection.to) {
+      if (startMarker) { startMarker.remove(); startMarker = null; }
+      if (pickupZone)  { pickupZone.remove();  pickupZone  = null; }
+      placePins([selection.to.lat, selection.to.lon], [selection.to.lat, selection.to.lon]);
+      if (startMarker) { startMarker.remove(); startMarker = null; }
+      map.setView([selection.to.lat, selection.to.lon], 12);
+    }
+  }
+
+  // ===== Autocomplete =====
+  function debounce(fn, ms) {
+    let t = null;
+    return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+  }
+
+  async function fetchSuggestions(query) {
+    if (query.length < 3) return [];
+    try {
+      const res = await fetch(`${API_BASE}/search?q=${encodeURIComponent(query)}&limit=5`);
+      if (!res.ok) return [];
+      return await res.json();
+    } catch (e) { return []; }
+  }
+
+  function renderSuggestions(field, items) {
+    const dropdown = document.getElementById(field + 'Autocomplete');
+    if (!items || items.length === 0) {
+      dropdown.innerHTML = '<div class="empty">No matches — try a different address or pin on the map.</div>';
+      dropdown.classList.add('open');
+      return;
+    }
+    dropdown.innerHTML = items.map((it, i) => {
+      const parts = it.display_name.split(',');
+      const primary = parts[0];
+      const secondary = parts.slice(1).join(',').trim();
+      return `<div class="item" data-index="${i}">
+        <div class="primary">${primary}</div>
+        <div class="secondary">${secondary}</div>
+      </div>`;
+    }).join('');
+    dropdown.classList.add('open');
+    dropdown.querySelectorAll('.item').forEach(el => {
+      el.addEventListener('click', () => {
+        const idx = parseInt(el.dataset.index, 10);
+        setSelected(field, items[idx]);
+        dropdown.classList.remove('open');
+      });
+    });
+  }
+
+  function wireAutocomplete(field) {
+    const input = document.getElementById(field);
+    const dropdown = document.getElementById(field + 'Autocomplete');
+
+    const handler = debounce(async () => {
+      // Typing invalidates any previous selection — user must re-select.
+      if (selection[field]) clearSelected(field);
+      const q = input.value.trim();
+      if (q.length < 3) { dropdown.classList.remove('open'); return; }
+      dropdown.innerHTML = '<div class="loading">Searching…</div>';
+      dropdown.classList.add('open');
+      const items = await fetchSuggestions(q);
+      renderSuggestions(field, items);
+    }, 300);
+
+    input.addEventListener('input', handler);
+    input.addEventListener('focus', () => {
+      if (input.value.trim().length >= 3 && !selection[field]) handler();
+    });
+    document.addEventListener('click', e => {
+      // Close dropdown on outside click
+      if (!input.parentElement.contains(e.target)) dropdown.classList.remove('open');
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Escape') dropdown.classList.remove('open');
+    });
+  }
+  wireAutocomplete('from');
+  wireAutocomplete('to');
+
+  // ===== Pin-on-map mode =====
+  function setPinMode(field) {
+    pinMode = field;
+    document.getElementById('fromPinBtn').classList.toggle('active', field === 'from');
+    document.getElementById('toPinBtn').classList.toggle('active', field === 'to');
+    const overlay = document.getElementById('pinInstructions');
+    if (field) {
+      document.getElementById('pinTargetLabel').textContent = field === 'from' ? 'pickup' : 'destination';
+      overlay.classList.add('open');
+      // Make sure the map is interactive
+      map.scrollWheelZoom.enable();
+    } else {
+      overlay.classList.remove('open');
+    }
+  }
+
+  document.getElementById('fromPinBtn').addEventListener('click', () => {
+    setPinMode(pinMode === 'from' ? null : 'from');
+  });
+  document.getElementById('toPinBtn').addEventListener('click', () => {
+    setPinMode(pinMode === 'to' ? null : 'to');
+  });
+
+  // Map click → reverse-geocode → fill the active field
+  map.on('click', async (ev) => {
+    if (!pinMode) {
+      // Default behaviour preserved: clicking enables scroll-zoom.
+      map.scrollWheelZoom.enable();
+      return;
+    }
+    const { lat, lng } = ev.latlng;
+    const field = pinMode;
+    setPinMode(null);  // exit pin mode immediately so the next click pans/zooms
+    document.getElementById(field).value = 'Resolving…';
+    try {
+      const res = await fetch(`${API_BASE}/reverse?lat=${lat}&lon=${lng}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const coords = await res.json();
+      setSelected(field, coords);
+    } catch (e) {
+      document.getElementById(field).value = '';
+      console.warn('reverse-geocode failed:', e);
+    }
+  });
+
+  // ===== Compare fares =====
+  document.getElementById('goBtn').addEventListener('click', () => {
+    if (selection.from && selection.to) loadEstimate();
+  });
+  document.getElementById('to').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && selection.from && selection.to) loadEstimate();
+  });
+  document.getElementById('from').addEventListener('keydown', e => {
+    if (e.key === 'Enter' && selection.from && selection.to) loadEstimate();
+  });
+
+  // ===== Quick-route chips =====
+  // Chips were free-form text, but now we require a selection — so chip click
+  // populates the input AND triggers the autocomplete to land a real selection.
   document.querySelectorAll('.chip').forEach(chip => {
-    chip.addEventListener('click', () => {
-      document.getElementById('from').value = chip.dataset.from;
-      document.getElementById('to').value = chip.dataset.to;
-      loadEstimate();
+    chip.addEventListener('click', async () => {
+      const fromInput = document.getElementById('from');
+      const toInput = document.getElementById('to');
+      fromInput.value = chip.dataset.from;
+      toInput.value = chip.dataset.to;
+      // Resolve both via /search and auto-pick the top result
+      const [fromMatches, toMatches] = await Promise.all([
+        fetchSuggestions(chip.dataset.from),
+        fetchSuggestions(chip.dataset.to),
+      ]);
+      if (fromMatches.length) setSelected('from', fromMatches[0]);
+      if (toMatches.length) setSelected('to', toMatches[0]);
+      if (selection.from && selection.to) loadEstimate();
     });
   });
 
-  document.getElementById('goBtn').addEventListener('click', loadEstimate);
-  document.getElementById('to').addEventListener('keydown', e => { if (e.key === 'Enter') loadEstimate(); });
-  document.getElementById('from').addEventListener('keydown', e => { if (e.key === 'Enter') loadEstimate(); });
+  // ===== Initial map render — neutral US-centric view until user picks =====
+  map.setView([39.5, -98.35], 4);  // continental US
 
   // ===== Cities modal =====
   let citiesCache = null;

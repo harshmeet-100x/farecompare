@@ -30,7 +30,7 @@ from farecompare.fares import FareEstimateResult, FareEstimationError, estimate_
 from farecompare.fares.estimator import card_age_days
 from farecompare.fares.store import load_rate_cards, reset_cache
 from farecompare.log import get_logger
-from farecompare.routing import GeocodeError
+from farecompare.routing import Coordinates, GeocodeError, reverse, search
 from farecompare.scrapers import names as registered_source_names
 from farecompare.scrapers.storage import RawStorage
 
@@ -142,12 +142,42 @@ async def healthz() -> HealthResponse:
     )
 
 
+@app.get("/search", response_model=list[Coordinates])
+async def get_search(q: str, limit: int = 5) -> list[Coordinates]:
+    """Address autocomplete via Nominatim. Returns up to `limit` US-only matches.
+
+    Proxied through our backend so the throttle, headers, and User-Agent stay
+    correct (browsers can't set User-Agent, which violates Nominatim's TOS)."""
+    if not q or len(q.strip()) < 3:
+        return []
+    if limit < 1 or limit > 10:
+        limit = 5
+    return await search(q, limit=limit)
+
+
+@app.get("/reverse", response_model=Coordinates)
+async def get_reverse(lat: float, lon: float) -> Coordinates:
+    """Map-pin → address. Used when a user clicks the map to pin pickup/dest."""
+    if not (-90 <= lat <= 90 and -180 <= lon <= 180):
+        raise HTTPException(status_code=400, detail="lat/lon out of range")
+    try:
+        return await reverse(lat, lon)
+    except GeocodeError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @app.get("/")
 async def root() -> JSONResponse:
     return JSONResponse(
         {
             "name": "FareCompare PoC",
             "version": "0.1.0",
-            "endpoints": ["POST /estimate", "GET /cities", "GET /healthz"],
+            "endpoints": [
+                "POST /estimate",
+                "GET /cities",
+                "GET /healthz",
+                "GET /search?q=...",
+                "GET /reverse?lat=...&lon=...",
+            ],
         }
     )

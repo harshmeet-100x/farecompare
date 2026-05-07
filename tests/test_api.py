@@ -161,3 +161,42 @@ def test_estimate_post_handles_geocode_error(client, monkeypatch):
 def test_estimate_post_rejects_missing_fields(client):
     resp = client.post("/estimate", json={"from": "Novato"})  # no "to"
     assert resp.status_code == 422  # pydantic validation
+
+
+def test_search_returns_results(client, monkeypatch):
+    from farecompare.routing import Coordinates
+    import farecompare.api.main as api_main
+
+    async def fake_search(q, limit=5):
+        return [Coordinates(lat=37.78, lon=-122.42, display_name=f"{q} match")]
+
+    monkeypatch.setattr(api_main, "search", fake_search)
+    resp = client.get("/search", params={"q": "Novato"})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 1
+    assert body[0]["display_name"] == "Novato match"
+
+
+def test_search_short_query_returns_empty(client):
+    resp = client.get("/search", params={"q": "ab"})
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_reverse_returns_address(client, monkeypatch):
+    from farecompare.routing import Coordinates
+    import farecompare.api.main as api_main
+
+    async def fake_reverse(lat, lon):
+        return Coordinates(lat=lat, lon=lon, display_name="Pinned location")
+
+    monkeypatch.setattr(api_main, "reverse", fake_reverse)
+    resp = client.get("/reverse", params={"lat": 37.78, "lon": -122.42})
+    assert resp.status_code == 200
+    assert resp.json()["display_name"] == "Pinned location"
+
+
+def test_reverse_rejects_out_of_range(client):
+    resp = client.get("/reverse", params={"lat": 200, "lon": 0})
+    assert resp.status_code == 400

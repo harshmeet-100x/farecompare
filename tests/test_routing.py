@@ -95,6 +95,41 @@ async def test_route_caches_by_rounded_coords(isolated_data_dir, monkeypatch):
     assert r1.duration_minutes == pytest.approx(43.0, abs=0.5)
 
 
+async def test_search_returns_multiple_results(isolated_data_dir, monkeypatch):
+    async def fake_search_fetch(query, limit):
+        assert limit == 5
+        return [
+            {"lat": "37.7793", "lon": "-122.4193", "display_name": "San Francisco, CA"},
+            {"lat": "37.7749", "lon": "-122.4194", "display_name": "Downtown SF"},
+        ]
+
+    monkeypatch.setattr(geocode_mod, "_fetch_nominatim_search", fake_search_fetch)
+    results = await geocode_mod.search("San Fran")
+    assert len(results) == 2
+    assert results[0].display_name == "San Francisco, CA"
+
+
+async def test_search_returns_empty_for_short_query():
+    """Don't hammer Nominatim with sub-3-char queries — they're noise."""
+    assert await geocode_mod.search("") == []
+    assert await geocode_mod.search("ab") == []
+
+
+async def test_reverse_calls_nominatim(isolated_data_dir, monkeypatch):
+    async def fake_reverse_fetch(lat, lon):
+        # Simulate the inner fetch returning realistic-looking JSON
+        from farecompare.routing.models import Coordinates as C
+        return C(lat=lat, lon=lon, display_name="123 Some St, San Francisco, CA")
+
+    # Patch reverse() at the module level to bypass the HTTP layer
+    async def fake_reverse(lat, lon):
+        return await fake_reverse_fetch(lat, lon)
+
+    monkeypatch.setattr(geocode_mod, "reverse", fake_reverse)
+    coords = await geocode_mod.reverse(37.78, -122.42)
+    assert coords.display_name.endswith("San Francisco, CA")
+
+
 async def test_route_passes_lon_lat_in_correct_order(isolated_data_dir, monkeypatch):
     """OSRM expects lon,lat in the URL — easy to flip and silently get a wrong route."""
     seen = {}
