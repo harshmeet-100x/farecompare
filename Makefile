@@ -1,4 +1,4 @@
-.PHONY: install scrape normalize test serve demo lint clean
+.PHONY: install scrape normalize test serve demo lint clean validate
 
 install:
 	uv sync --extra dev
@@ -21,6 +21,9 @@ serve:
 
 demo:
 	uv run farecompare quote "Novato, CA" "San Francisco, CA"
+
+validate:
+	uv run python scripts/validate_accuracy.py
 
 lint:
 	uv run ruff check src tests

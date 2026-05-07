@@ -1,0 +1,10 @@
+[
+  {
+    "origin": "Novato, CA",
+    "destination": "San Francisco, CA",
+    "tier": "uber_x",
+    "actual_price": 77.95,
+    "source": "FareCompare prompt — original task screenshot",
+    "notes": "Reference example from the prompt. Likely includes Golden Gate Bridge toll (~$9 southbound) and possible peak-hour surge — these are not modeled in v1, so a 15–25% gap is expected here."
+  }
+]
