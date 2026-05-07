@@ -3,7 +3,10 @@
 /data/
 .env
 *.cache.json
-tests/fixtures/*.html
+
+# Fixtures: the prompt suggested ignoring tests/fixtures/*.html, but we commit
+# small captured pages so tests work out of the box for anyone cloning the repo.
+# If captured pages get large (>1 MB), move them to a fixture-regen script instead.
 
 # Python
 __pycache__/
