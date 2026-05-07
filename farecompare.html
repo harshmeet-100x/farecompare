@@ -508,7 +508,7 @@
 <body>
 
 <div class="demo-banner">
-  <b>Demo</b> &nbsp;·&nbsp; Mocked pricing, real OSRM routing &nbsp;·&nbsp; Phase 2 prototype for Nik
+  <b>Demo</b> &nbsp;·&nbsp; Live pricing from <span id="cityCoverageBadge">15 US cities</span> &nbsp;·&nbsp; ETAs are mocked (v1 doesn't track them) &nbsp;·&nbsp; <a href="http://localhost:8000/healthz" style="color:inherit;text-decoration:underline" target="_blank">/healthz</a>
 </div>
 
 <header class="topbar">
@@ -568,37 +568,37 @@
     <div class="map-card">
       <div id="map"></div>
       <div class="map-overlay">
-        <div style="font-weight:600">Novato → San Francisco</div>
+        <div id="overlayRoute" style="font-weight:600">Novato → San Francisco</div>
         <div class="stat-row">
-          <div class="stat"><div class="num">27.3</div><div class="lbl">miles</div></div>
-          <div class="stat"><div class="num">43</div><div class="lbl">min drive</div></div>
-          <div class="stat"><div class="num">5:40</div><div class="lbl">arrive</div></div>
+          <div class="stat"><div class="num" id="overlayMiles">27.3</div><div class="lbl">miles</div></div>
+          <div class="stat"><div class="num" id="overlayMin">43</div><div class="lbl">min drive</div></div>
+          <div class="stat"><div class="num" id="overlayCity">SF</div><div class="lbl">city</div></div>
         </div>
       </div>
     </div>
 
-    <div class="winner-card">
+    <div class="winner-card" id="winnerCard">
       <div class="eyebrow">★ Best deal right now</div>
-      <h3>Lyft Standard wins by $22.95</h3>
-      <div class="save">Same trip, picks you up <b>2 min sooner</b>, saves <b>~30%</b> vs UberX.</div>
+      <h3 id="winnerHeadline">Lyft Standard wins</h3>
+      <div class="save" id="winnerSave">Cheapest fare available for your route.</div>
     </div>
   </div>
 
   <!-- Right column: comparison -->
-  <div class="compare-card">
+  <div class="compare-card" id="compareCard">
     <div class="compare-head">
       <div class="provider uber">
-        <div class="logo">Uber<span>cheapest available</span></div>
+        <div class="logo">Uber<span id="uberHeaderLabel">cheapest available</span></div>
         <div class="meta">
-          <div class="price">$77.95</div>
-          <div class="eta">in <b>8 min</b></div>
+          <div class="price" id="uberHeaderPrice">—</div>
+          <div class="eta">in <b>~6 min</b><span style="opacity:.5;font-size:10px"> mocked</span></div>
         </div>
       </div>
       <div class="provider lyft">
-        <div class="logo">Lyft<span>cheapest available</span></div>
+        <div class="logo">Lyft<span id="lyftHeaderLabel">cheapest available</span></div>
         <div class="meta">
-          <div class="price">$50–60</div>
-          <div class="eta">in <b>6 min</b></div>
+          <div class="price" id="lyftHeaderPrice">—</div>
+          <div class="eta">in <b>~5 min</b><span style="opacity:.5;font-size:10px"> mocked</span></div>
         </div>
       </div>
     </div>
@@ -606,50 +606,25 @@
     <div class="tiers">
       <div class="tier-col">
         <div class="col-label">Uber tiers</div>
-        <div class="tier">
-          <div class="tier-name">UberX <span class="price">$77.95</span></div>
-          <div class="tier-sub"><span>Affordable, up to 4</span><span class="pickup">8 min</span></div>
-        </div>
-        <div class="tier">
-          <div class="tier-name">UberXL <span class="price">$121</span></div>
-          <div class="tier-sub"><span>SUV, up to 6</span><span class="pickup">6 min</span></div>
-        </div>
-        <div class="tier">
-          <div class="tier-name">Uber Black <span class="price">$181</span></div>
-          <div class="tier-sub"><span>Premium sedan</span><span class="pickup">6 min</span></div>
-        </div>
-        <div class="tier">
-          <div class="tier-name">Black SUV <span class="price">$205</span></div>
-          <div class="tier-sub"><span>Premium SUV, up to 6</span><span class="pickup">5 min</span></div>
-        </div>
+        <div id="uberTiers"></div>
       </div>
-
       <div class="tier-col">
         <div class="col-label">Lyft tiers</div>
-        <div class="tier best">
-          <div class="tier-name">Lyft Standard <span class="price">$50–60</span></div>
-          <div class="tier-sub"><span>★ Best deal · up to 4</span><span class="pickup">6 min</span></div>
-        </div>
-        <div class="tier">
-          <div class="tier-name">Lyft XL <span class="price">$74–86</span></div>
-          <div class="tier-sub"><span>SUV, up to 6</span><span class="pickup">4 min</span></div>
-        </div>
-        <div class="tier">
-          <div class="tier-name">Lux Black <span class="price">$120–140</span></div>
-          <div class="tier-sub"><span>Premium sedan</span><span class="pickup">4 min</span></div>
-        </div>
-        <div class="tier">
-          <div class="tier-name">Lux Black XL <span class="price">$160–185</span></div>
-          <div class="tier-sub"><span>Premium SUV, up to 6</span><span class="pickup">6 min</span></div>
-        </div>
+        <div id="lyftTiers"></div>
       </div>
     </div>
 
+    <div id="errorBanner" style="display:none;padding:24px;text-align:center;color:var(--ink-soft);">
+      <div style="font-size:32px;margin-bottom:8px;">⚠</div>
+      <div id="errorMessage" style="font-weight:600;margin-bottom:6px;">Something went wrong</div>
+      <div id="errorHint" style="font-size:13px;color:var(--ink-muted);"></div>
+    </div>
+
     <div class="compare-foot">
-      <div class="updated"><span class="live"></span>Updated 2 sec ago · prices include est. taxes & fees</div>
+      <div class="updated"><span class="live"></span><span id="updatedLabel">ready</span> · prices from public rate-card scrapes (no live API)</div>
       <div class="actions">
-        <button class="book-btn uber">Book Uber ↗</button>
-        <button class="book-btn lyft">Book Lyft ↗</button>
+        <button class="book-btn uber" onclick="window.open('https://m.uber.com/','_blank')">Book Uber ↗</button>
+        <button class="book-btn lyft" onclick="window.open('https://lyft.com/ride','_blank')">Book Lyft ↗</button>
       </div>
     </div>
   </div>
@@ -680,20 +655,18 @@
     prefix: false
   }).addTo(map);
 
-  const start = [38.108, -122.570];   // Novato
-  const end   = [37.7793, -122.4193]; // SF
+  // API base: file:// origin can't share-origin with the backend, so always
+  // hit localhost:8000. When the page is served from the same origin as the
+  // backend (e.g. via FastAPI static-file serving), we use a relative path.
+  const API_BASE = (window.location.protocol === 'file:' || window.location.port === '')
+    ? 'http://localhost:8000' : '';
 
-  // Pickup zone — Citymapper-style "drivers nearby" halo around the start
-  const pickupZone = L.circle(start, {
-    radius: 1200,                       // ~3/4 mile
-    color: '#1f7a3a',
-    weight: 1.5,
-    fillColor: '#1f7a3a',
-    fillOpacity: 0.08,
-    dashArray: '4 4'
-  }).addTo(map);
+  // ===== Map state — mutable so we can re-position when a new route loads =====
+  let start = [38.108, -122.570];   // Novato
+  let end   = [37.7793, -122.4193]; // SF
+  let startMarker = null, endMarker = null, pickupZone = null;
+  let routeLayer = null, routeShadowLayer = null;
 
-  // Refined start/end pins — more like a real product, less like sticky notes
   const startIcon = L.divIcon({
     className: '',
     html: `
@@ -713,39 +686,26 @@
     iconAnchor: [0, 0]
   });
 
-  L.marker(start, {icon: startIcon}).addTo(map);
-  L.marker(end, {icon: endIcon}).addTo(map);
-
-  // ===== Real route from OSRM (free public demo server, no API key) =====
-  // Falls back to a hand-drawn polyline if OSRM is unreachable.
-  const fallbackRoute = [
-    [38.108, -122.570], [38.020, -122.530], [37.974, -122.531],
-    [37.937, -122.515], [37.893, -122.482], [37.825, -122.472],
-    [37.806, -122.418], [37.7793, -122.4193]
-  ];
-
-  let routeLayer = null;
-  let routeShadowLayer = null;
+  function placePins(s, e) {
+    if (startMarker) startMarker.remove();
+    if (endMarker) endMarker.remove();
+    if (pickupZone) pickupZone.remove();
+    pickupZone = L.circle(s, {
+      radius: 1200, color: '#1f7a3a', weight: 1.5,
+      fillColor: '#1f7a3a', fillOpacity: 0.08, dashArray: '4 4'
+    }).addTo(map);
+    startMarker = L.marker(s, {icon: startIcon}).addTo(map);
+    endMarker = L.marker(e, {icon: endIcon}).addTo(map);
+  }
 
   function drawRoute(coords) {
-    // Two-layer route: subtle shadow underneath, crisp dark line on top
     if (routeShadowLayer) routeShadowLayer.remove();
     if (routeLayer) routeLayer.remove();
-
     routeShadowLayer = L.polyline(coords, {
-      color: '#0e0e10',
-      weight: 9,
-      opacity: 0.10,
-      lineCap: 'round',
-      lineJoin: 'round'
+      color: '#0e0e10', weight: 9, opacity: 0.10, lineCap: 'round', lineJoin: 'round'
     }).addTo(map);
-
     routeLayer = L.polyline(coords, {
-      color: '#0e0e10',
-      weight: 4,
-      opacity: 0.92,
-      lineCap: 'round',
-      lineJoin: 'round'
+      color: '#0e0e10', weight: 4, opacity: 0.92, lineCap: 'round', lineJoin: 'round'
     }).addTo(map);
   }
 
@@ -757,52 +717,171 @@
       if (!res.ok) throw new Error('OSRM not OK');
       const data = await res.json();
       if (!data.routes || !data.routes[0]) throw new Error('no route');
-
-      // GeoJSON gives us lon,lat — Leaflet wants lat,lon
       const coords = data.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
       drawRoute(coords);
-
-      // Sync the overlay numbers with reality
-      const km = data.routes[0].distance / 1000;
-      const min = Math.round(data.routes[0].duration / 60);
-      const miles = (km * 0.621371).toFixed(1);
-      const overlay = document.querySelector('.map-overlay .stat-row');
-      if (overlay) {
-        overlay.children[0].querySelector('.num').textContent = miles;
-        overlay.children[1].querySelector('.num').textContent = min;
-      }
     } catch (err) {
-      console.warn('OSRM unreachable, using fallback route:', err);
-      drawRoute(fallbackRoute);
+      console.warn('OSRM unreachable:', err);
+      drawRoute([start, end]);  // straight line is better than nothing
     } finally {
       map.fitBounds(L.latLngBounds(start, end).pad(0.25));
     }
   }
 
-  drawRoute(fallbackRoute);   // draw something immediately so the map isn't empty
-  loadRealRoute();            // then upgrade to real driving directions
-  map.fitBounds(L.latLngBounds(start, end).pad(0.25));
+  // ===== Backend wiring: /estimate populates the comparison card =====
 
-  // Quick-route chips (just swap the input text in the demo)
+  function fmtMoney(low, high) {
+    return `$${Math.round(low)}–${Math.round(high)}`;
+  }
+
+  function tierRow(est, isCheapest) {
+    const cls = isCheapest ? 'tier best' : 'tier';
+    const note = isCheapest ? '★ Best deal' : tierDescription(est.tier);
+    const conf = ({high: '●●●', medium: '●●○', low: '●○○'})[est.confidence] || '';
+    const stale = est.rate_card_age_days > 180 ? ' · stale' : '';
+    return `
+      <div class="${cls}">
+        <div class="tier-name">${est.tier_display_name} <span class="price">${fmtMoney(est.fare_low, est.fare_high)}</span></div>
+        <div class="tier-sub"><span>${note}</span><span class="pickup">${conf}${stale}</span></div>
+      </div>`;
+  }
+
+  function tierDescription(tier) {
+    return ({
+      uber_x: 'Affordable, up to 4',
+      uber_xl: 'SUV, up to 6',
+      uber_comfort: 'Newer cars, more room',
+      uber_black: 'Premium sedan',
+      uber_black_suv: 'Premium SUV, up to 6',
+      uber_pet: 'Pet-friendly',
+      uber_wav: 'Wheelchair accessible',
+      lyft_standard: 'Affordable, up to 4',
+      lyft_xl: 'SUV, up to 6',
+      lyft_lux: 'Premium sedan',
+      lyft_lux_black: 'Premium black-car',
+      lyft_lux_black_xl: 'Premium SUV, up to 6',
+    })[tier] || '';
+  }
+
+  function renderEstimate(data) {
+    // Hide error banner, show normal layout
+    document.getElementById('errorBanner').style.display = 'none';
+    document.querySelector('.tiers').style.display = '';
+    document.querySelector('.compare-head').style.display = '';
+
+    // Map overlay
+    document.getElementById('overlayMiles').textContent = data.distance_miles.toFixed(1);
+    document.getElementById('overlayMin').textContent = Math.round(data.duration_minutes);
+    document.getElementById('overlayCity').textContent = data.city_name;
+    const fromShort = (data.origin_address || '').split(',')[0];
+    const toShort = (data.destination_address || '').split(',')[0];
+    document.getElementById('overlayRoute').textContent = `${fromShort} → ${toShort}`;
+
+    // Provider headers — cheapest of each service
+    const uberEsts = data.estimates.filter(e => e.service === 'uber');
+    const lyftEsts = data.estimates.filter(e => e.service === 'lyft');
+    const cheapUber = uberEsts.length ? uberEsts.reduce((a, b) => a.point_estimate < b.point_estimate ? a : b) : null;
+    const cheapLyft = lyftEsts.length ? lyftEsts.reduce((a, b) => a.point_estimate < b.point_estimate ? a : b) : null;
+    document.getElementById('uberHeaderPrice').textContent = cheapUber ? fmtMoney(cheapUber.fare_low, cheapUber.fare_high) : '—';
+    document.getElementById('lyftHeaderPrice').textContent = cheapLyft ? fmtMoney(cheapLyft.fare_low, cheapLyft.fare_high) : '—';
+    document.getElementById('uberHeaderLabel').textContent = cheapUber ? cheapUber.tier_display_name : 'unavailable';
+    document.getElementById('lyftHeaderLabel').textContent = cheapLyft ? cheapLyft.tier_display_name : 'unavailable';
+
+    // Tier rows — cheapest first within each column
+    const cheapest = data.cheapest;
+    const sortByPoint = (a, b) => a.point_estimate - b.point_estimate;
+    document.getElementById('uberTiers').innerHTML = uberEsts.sort(sortByPoint)
+      .map(e => tierRow(e, e.tier === cheapest.tier && e.service === cheapest.service)).join('');
+    document.getElementById('lyftTiers').innerHTML = lyftEsts.sort(sortByPoint)
+      .map(e => tierRow(e, e.tier === cheapest.tier && e.service === cheapest.service)).join('');
+
+    // Winner card — head-to-head with the rival service's cheapest tier
+    const rivalEsts = data.estimates.filter(e => e.service !== cheapest.service);
+    const rival = rivalEsts.length ? rivalEsts.reduce((a, b) => a.point_estimate < b.point_estimate ? a : b) : null;
+    document.getElementById('winnerHeadline').textContent =
+      rival ? `${cheapest.tier_display_name} wins by $${(rival.point_estimate - cheapest.point_estimate).toFixed(2)}` : `${cheapest.tier_display_name} wins`;
+    if (rival) {
+      const pct = Math.round(((rival.point_estimate - cheapest.point_estimate) / rival.point_estimate) * 100);
+      document.getElementById('winnerSave').innerHTML = `Same trip, saves <b>~${pct}%</b> vs ${rival.tier_display_name}.`;
+    } else {
+      document.getElementById('winnerSave').textContent = 'Cheapest fare available for your route.';
+    }
+
+    document.getElementById('updatedLabel').textContent = `updated just now`;
+  }
+
+  function showError(message, hint) {
+    document.querySelector('.tiers').style.display = 'none';
+    document.querySelector('.compare-head').style.display = 'none';
+    document.getElementById('errorBanner').style.display = 'block';
+    document.getElementById('errorMessage').textContent = message;
+    document.getElementById('errorHint').textContent = hint || '';
+  }
+
+  async function loadEstimate() {
+    const from = document.getElementById('from').value.trim();
+    const to = document.getElementById('to').value.trim();
+    if (!from || !to) return;
+
+    const card = document.getElementById('compareCard');
+    card.style.transition = 'opacity .15s ease';
+    card.style.opacity = '0.55';
+    document.getElementById('updatedLabel').textContent = 'fetching…';
+
+    try {
+      const res = await fetch(`${API_BASE}/estimate`, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({from, to})
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({detail: ''}));
+        if (res.status === 422) {
+          showError("We don't have rate cards for this area yet — try a major US city.", body.detail);
+        } else if (res.status === 400) {
+          showError("Couldn't find that address.", body.detail);
+        } else {
+          showError("Backend error — is the server running on :8000?", body.detail || `HTTP ${res.status}`);
+        }
+        return;
+      }
+      const data = await res.json();
+      renderEstimate(data);
+
+      // Update map: re-position pins, re-fit bounds, re-fetch real route
+      start = [data.origin_coords.lat, data.origin_coords.lon];
+      end = [data.destination_coords.lat, data.destination_coords.lon];
+      placePins(start, end);
+      drawRoute([start, end]);  // straight-line placeholder while OSRM resolves
+      loadRealRoute();
+    } catch (err) {
+      console.error('estimate failed:', err);
+      showError("Can't reach the backend.", 'Start it with `make serve` (port 8000).');
+    } finally {
+      card.style.opacity = '1';
+    }
+  }
+
+  // ===== Initial render =====
+  placePins(start, end);
+  drawRoute([start, end]);
+  map.fitBounds(L.latLngBounds(start, end).pad(0.25));
+  loadRealRoute();
+
+  // Fire one estimate on page load so the demo isn't empty
+  loadEstimate();
+
+  // Quick-route chips: swap input text and re-fetch
   document.querySelectorAll('.chip').forEach(chip => {
     chip.addEventListener('click', () => {
       document.getElementById('from').value = chip.dataset.from;
       document.getElementById('to').value = chip.dataset.to;
-      // Pulse the compare button so it feels responsive
-      const btn = document.getElementById('goBtn');
-      btn.style.background = 'var(--lyft)';
-      setTimeout(() => btn.style.background = '', 250);
+      loadEstimate();
     });
   });
 
-  document.getElementById('goBtn').addEventListener('click', () => {
-    // In a real product this would refetch from the backend.
-    // For the demo we just shimmer the comparison card.
-    const card = document.querySelector('.compare-card');
-    card.style.transition = 'opacity .15s ease';
-    card.style.opacity = '0.4';
-    setTimeout(() => card.style.opacity = '1', 320);
-  });
+  document.getElementById('goBtn').addEventListener('click', loadEstimate);
+  document.getElementById('to').addEventListener('keydown', e => { if (e.key === 'Enter') loadEstimate(); });
+  document.getElementById('from').addEventListener('keydown', e => { if (e.key === 'Enter') loadEstimate(); });
 </script>
 </body>
 </html>
